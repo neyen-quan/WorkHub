@@ -7,9 +7,10 @@ const esbuild=require(process.env.WORKHUB_ESBUILD || 'esbuild');
 const source=fs.readFileSync(path.join(__dirname,'../src/main.jsx'),'utf8');
 const sampleChats=[
  ['a','Fanvue 1','gpt-personal'],['b','Fanvue 2','gpt-personal'],['c','Prom Fotos','gpt-personal'],['d','Workhub','gpt-personal'],['e','WorkHub','gpt-personal'],['f','MSGHub','gpt-personal'],['h','MicroInflus','gpt-personal'],['i','General','gpt-personal'],
- ['n','Nico','ia-nico'],['g','Gemini','gemini-personal'],['x','Alterframe','gpt-alterframe'],['y','Alterframe 2','gpt-alterframe']
+ ['n','Nico','ia-nico'],['g','Gemini','gemini-personal'],['x','Alterframe','gpt-alterframe'],['y','Alterframe 2','gpt-alterframe'],['g2','Gemini 2','gemini-personal']
 ].map(([id,name,service])=>({id,name,service,url:service==='ia-nico'?'https://portal-colegas.vercel.app/login':service==='gemini-personal'?'https://gemini.google.com/app':'https://chatgpt.com/'}));
-const nav=[{type:'folder',id:'work',name:'Trabajo',open:true,children:['gpt-personal','ia-nico','microinfluencers','gemini-personal','gpt-alterframe','documents','translator']}];
+const supportedChats=sampleChats.filter(chat=>['gpt-personal','gemini-personal'].includes(chat.service));
+const nav=[{type:'folder',id:'work',name:'Trabajo',open:true,children:['gpt-personal','ia-nico','microinfluencers','gemini-personal','gpt-alterframe','documents','translator','linkedin','facebook','gmail','calendar']}];
 const panel=id=>({section:'ai',sub:id});
 const pure={};
 vm.runInNewContext(source.slice(source.indexOf('const MAX_WORKSPACE_PANELS'),source.indexOf('const INITIAL_PERSONAL_USAGE'))+';globalThis.order=orderWorkspacePanels;globalThis.plan=planWorkspacePanelSelection;globalThis.key=workspacePanelKey;',pure);
@@ -34,12 +35,12 @@ test('collapsed folders and provider order define the layout; document slots sur
 });
 // Run the actual App handlers and JSX with a hook/element host. The Electron
 // layout bridge is recorded; no services or authenticated sessions are used.
-function uiHarness(initial=['a'], savedMemory=null){
+function uiHarness(initial=['a'], savedMemory=null, savedState={}){
  const store=new Map(Object.entries({
- 'workhub-gmail-deva-startup-v2':'done','workhub-ai-provider-tabs-migrated-v1':'done','workhub-gemini-personal-tab-v1':'done',
+ 'workhub-social-workspace-v1':'done',
  'workhub-ai-chat-tabs':JSON.stringify(sampleChats),'workhub-ai-active-tab':initial[0],
  'workhub-ai-visible-tabs':JSON.stringify(initial),'workhub-global-panels':JSON.stringify(initial.map(panel)),
- 'workhub-tab-structure':JSON.stringify(nav)
+ 'workhub-tab-structure':JSON.stringify(nav),...savedState
  }));
  if(savedMemory)store.set('workhub-ai-provider-views',savedMemory);
  const hooks=[],layouts=[];let cursor=0,effects=[],tree;
@@ -102,38 +103,38 @@ test('dragging selected subtabs reorders panes; clicking a name opens it alone',
  assert.deepEqual(clean(ui.visible()).map(id=>id.split('::')[0]),['ai-chat-d','ai-chat-a']);
  ui.open('Fanvue 1');assert.deepEqual(ids(ui),['a']);
 });
-test('mixed providers allow three and ask which to replace on the fourth',()=>{
- const ui=uiHarness(['a']);ui.mainTick('Gemini Personal');ui.mainTick('Microinfluencers');assert.deepEqual(ids(ui),['a','microinfluencers','g']);
- ui.mainTick('IA Nico');assert.ok(ui.dialog());assert.deepEqual(ids(ui),['a','microinfluencers','g']);
- ui.choose('Gemini');assert.deepEqual(ids(ui),['a','n','microinfluencers']);
+test('mixed views allow three and ask which to replace on the fourth',()=>{
+ const ui=uiHarness(['a']);ui.mainTick('Gemini Personal');ui.mainTick('LinkedIn');assert.deepEqual(ids(ui),['a','g','linkedin']);
+ ui.mainTick('Facebook');assert.ok(ui.dialog());assert.deepEqual(ids(ui),['a','g','linkedin']);
+ ui.choose('Gemini');assert.deepEqual(ids(ui),['a','linkedin','facebook']);
  for(const args of ui.layouts)assert.ok((args[2]||args[4]||args[0]).length<=3);
 });
 test('old Personal-only saves restore two ordered views without deleting chats',()=>{
  for(const saved of [['d','c','b','a'],['d','c','a']]){
  const ui=uiHarness(saved);assert.deepEqual(ids(ui),saved.length===4?['a','b']:['a','c']);assert.equal(ui.visible().length,2);
- assert.equal(JSON.parse(ui.store.get('workhub-ai-chat-tabs')).length,sampleChats.length);
+ assert.equal(JSON.parse(ui.store.get('workhub-ai-chat-tabs')).length,supportedChats.length);
  }
 });
-test('two Personal chats plus another main tab allow three, including Documentos',()=>{
- for(const main of ['IA Nico','Gemini Personal','GPT AlterFrame','Microinfluencers','Translator','Documentos']){
+test('two Personal chats plus another main tab allow three',()=>{
+ for(const main of ['Gmail','Calendario','LinkedIn','Facebook','Gemini Personal','Translator']){
  const ui=uiHarness(['a','c']);ui.mainTick(main);assert.ok(!ui.dialog(),main);assert.equal(ui.selected().length,3,main);
  ui.mainTick(main);assert.deepEqual(ids(ui),['a','c']);assert.equal(ui.visible().length,2);
  }
 });
 test('mixed fourth subtab can replace a Personal chat, but not create three Personal-only panes',()=>{
- const ui=uiHarness(['n','a','c']);ui.toggle('WorkHub');assert.ok(ui.dialog());
+ const ui=uiHarness(['g','a','c']);ui.toggle('WorkHub');assert.ok(ui.dialog());
  const options=ui.nodes(ui.dialog()).filter(node=>node.type==='button').map(ui.text);
  assert.deepEqual(options,['1Fanvue 1','2Prom Fotos','Cancelar']);
- ui.choose('Fanvue 1');assert.deepEqual(ids(ui),['c','e','n']);
- const chats=JSON.parse(ui.store.get('workhub-ai-chat-tabs'));assert.ok(chats.some(chat=>chat.id==='a'));assert.equal(chats.length,sampleChats.length);
+ ui.choose('Fanvue 1');assert.deepEqual(ids(ui),['c','e','g']);
+ const chats=JSON.parse(ui.store.get('workhub-ai-chat-tabs'));assert.ok(chats.some(chat=>chat.id==='a'));assert.equal(chats.length,supportedChats.length);
 });
 test('replacing the other main tab with Personal is allowed when the result has only two',()=>{
- const ui=uiHarness(['n','a']);ui.toggle('Prom Fotos');assert.deepEqual(ids(ui),['a','c','n']);
- ui.mainTick('IA Nico');assert.deepEqual(ids(ui),['a','c']);
+ const ui=uiHarness(['g','a']);ui.toggle('Prom Fotos');assert.deepEqual(ids(ui),['a','c','g']);
+ ui.mainTick('Gemini Personal');assert.deepEqual(ids(ui),['a','c']);
  ui.toggle('WorkHub');assert.ok(ui.dialog());ui.choose('Fanvue 1');assert.deepEqual(ids(ui),['c','e']);
 });
 test('other AI providers keep their three-view limit',()=>{
- const chats=[1,2,3,4].map(n=>({id:'x'+n,service:'gpt-alterframe'}));
+ const chats=[1,2,3,4].map(n=>({id:'x'+n,service:'gemini-personal'}));
  const current=chats.slice(0,2).map(chat=>panel(chat.id));
  assert.equal(pure.plan(current,panel('x3'),null,chats).panels.length,3);
  assert.equal(pure.plan([...current,panel('x3')],panel('x4'),null,chats).needsReplacement,true);
@@ -147,18 +148,64 @@ test('planner enforces both limits and rejects replacements that would leave thr
 
 test('provider name restores independent split selections and subtab names still focus one',()=>{
  const ui=uiHarness(['d','e']);
- ui.main('GPT AlterFrame');assert.deepEqual(ids(ui),['x']);
- ui.toggle('Alterframe 2');assert.deepEqual(ids(ui),['x','y']);
+ ui.main('Gemini Personal');assert.deepEqual(ids(ui),['g']);
+ ui.toggle('Gemini 2');assert.deepEqual(ids(ui),['g','g2']);
  ui.main('GPT Personal');assert.deepEqual(ids(ui),['d','e']);
- ui.main('GPT AlterFrame');assert.deepEqual(ids(ui),['x','y']);
- ui.open('Alterframe 2');assert.deepEqual(ids(ui),['y']);
+ ui.main('Gemini Personal');assert.deepEqual(ids(ui),['g','g2']);
+ ui.open('Gemini 2');assert.deepEqual(ids(ui),['g2']);
  ui.main('GPT Personal');assert.deepEqual(ids(ui),['d','e']);
- ui.main('GPT AlterFrame');assert.deepEqual(ids(ui),['y']);
- ui.main('Documentos');ui.main('GPT Personal');assert.deepEqual(ids(ui),['d','e']);
+ ui.main('Gemini Personal');assert.deepEqual(ids(ui),['g2']);
+ ui.main('Gmail');ui.main('GPT Personal');assert.deepEqual(ids(ui),['d','e']);
  const restored=uiHarness(['d','e'],ui.store.get('workhub-ai-provider-views'));
- restored.main('GPT AlterFrame');assert.deepEqual(ids(restored),['y']);
+ restored.main('Gemini Personal');assert.deepEqual(ids(restored),['g2']);
 });
 test('saved selections ignore removed IDs, retain tab order and enforce Personal limit',()=>{
- const ui=uiHarness(['x'],JSON.stringify({'gpt-personal':['gone','e','d','a']}));
+ const ui=uiHarness(['g'],JSON.stringify({'gpt-personal':['gone','e','d','a']}));
  ui.main('GPT Personal');assert.deepEqual(ids(ui),['a','d']);
+});
+
+test('the workspace update resets Personal once, preserves Gemini and installs the requested navigation',()=>{
+ const gemini={...sampleChats.find(chat=>chat.id==='g2'),name:'Proyecto Gemini',url:'https://gemini.google.com/app/example',customName:true};
+ const ui=uiHarness(['a','d','x'],JSON.stringify({'gpt-personal':['a','d'],'gemini-personal':['g2']}),{
+  'workhub-social-workspace-v1':null,
+  'workhub-ai-chat-tabs':JSON.stringify([...sampleChats.filter(chat=>chat.id!=='g2'),gemini]),
+  'workhub-global-panels':JSON.stringify([{section:'documents',slot:0},panel('a'),panel('d'),panel('x'),{section:'microinfluencers'},{section:'calendar'}]),
+  'workhub-selected-mail-accounts':JSON.stringify(['gmail-neyen','gmail-quan']),
+  'workhub-mail-account-names':JSON.stringify({'gmail-neyen':'Correo personal'})
+ });
+ const read=key=>JSON.parse(ui.store.get(key));
+ const tabs=read('workhub-ai-chat-tabs'),personal=tabs.filter(chat=>chat.service==='gpt-personal');
+ assert.deepEqual(personal.map(chat=>chat.name),['GPT Personal 1','GPT Personal 2','GPT Personal 3','GPT Personal 4']);
+ assert.ok(personal.every(chat=>chat.url==='https://chatgpt.com/'&&!chat.customName&&!sampleChats.some(old=>old.id===chat.id)));
+ assert.deepEqual(tabs.find(chat=>chat.id==='g2'),gemini);
+ assert.ok(tabs.every(chat=>['gpt-personal','gemini-personal'].includes(chat.service)));
+ assert.deepEqual(ids(ui),['calendar',personal[0].id]);
+ assert.deepEqual(read('workhub-selected-mail-accounts'),['gmail-neyen','gmail-quan']);
+ assert.deepEqual(read('workhub-mail-account-names'),{'gmail-neyen':'Correo personal'});
+ const folders=read('workhub-tab-structure');
+ assert.deepEqual(folders.map(item=>item.name || item.id),['gmail','calendar','Redes','Trabajo']);
+ assert.deepEqual(folders.slice(2).map(item=>item.children),[['linkedin','facebook'],['gpt-personal','gemini-personal','translator']]);
+ ui.main('Redes');ui.main('LinkedIn');assert.deepEqual(ids(ui),['linkedin']);
+ ui.main('Trabajo');ui.main('Gemini Personal');assert.deepEqual(ids(ui),['g2']);
+ ui.main('GPT Personal');
+ assert.deepEqual(ui.nodes().filter(node=>node.props?.className==='ai-chat-open').map(ui.text),personal.map(chat=>chat.name));
+
+ const renamed=tabs.map(chat=>chat.id===personal[0].id?{...chat,name:'Mi chat',url:'https://chatgpt.com/c/example',customName:true}:chat);
+ ui.store.set('workhub-ai-chat-tabs',JSON.stringify(renamed));
+ const moved=[folders[1],folders[0],...folders.slice(2)];
+ ui.store.set('workhub-tab-structure',JSON.stringify(moved));
+ const restarted=uiHarness([],null,Object.fromEntries(ui.store));
+ assert.deepEqual(JSON.parse(restarted.store.get('workhub-ai-chat-tabs')),renamed);
+ assert.deepEqual(JSON.parse(restarted.store.get('workhub-tab-structure')),moved);
+});
+
+test('an empty profile starts in Gmail with all accounts and four Personal subtabs',()=>{
+ const ui=uiHarness([],null,{
+  'workhub-social-workspace-v1':null,
+  'workhub-ai-chat-tabs':null,
+  'workhub-tab-structure':null
+ });
+ assert.equal(ui.visible().length,6);
+ assert.ok(ui.visible().every(id=>id.startsWith('gmail-')));
+ assert.equal(JSON.parse(ui.store.get('workhub-ai-chat-tabs')).filter(chat=>chat.service==='gpt-personal').length,4);
 });

@@ -126,32 +126,6 @@ test('Google sign-in popups for Gemini stay in the Gemini view and shared Google
  assert.equal(wc.loads[1],auth,'Google authentication should continue inside the Gemini subtab');
  assert.equal(wc.loads.length,2);
 });
-test('Gemini migration adds one subtab and nests the provider in the existing Trabajo IA folder',()=>{
- const providers=['gpt-personal','gpt-alterframe','ia-nico','gemini-personal'];
- const aiApps=providers.map(id=>({id}));
- const defaults=[
-  {id:'chat-default-personal',service:'gpt-personal',name:'GPT Personal',url:'https://chatgpt.com/',customName:false},
-  {id:'chat-default-alterframe',service:'gpt-alterframe',name:'GPT Alterframe',url:'https://chatgpt.com/',customName:false},
-  {id:'chat-default-nico',service:'ia-nico',name:'Guía de Nico',url:'https://portal-colegas.vercel.app/login',customName:false},
-  {id:'chat-default-gemini-personal',service:'gemini-personal',name:'Gemini Personal',url:'https://gemini.google.com/app?hl=es-419',customName:false}
- ];
- const start=uiSource.indexOf('function loadAiWorkspace()'),end=uiSource.indexOf('function normalizeAiSplitPanes(');
- const store=new Map([['workhub-ai-chat-tabs',JSON.stringify(defaults.slice(0,3))],['workhub-ai-provider-tabs-migrated-v1','done']]);
- const storage={getItem:key=>store.has(key)?store.get(key):null,setItem:(key,value)=>store.set(key,String(value))};
- const ctx={AI_APPS:aiApps,DEFAULT_AI_WORKSPACE:defaults,AI_PROVIDER_TABS_MIGRATION:'workhub-ai-provider-tabs-migrated-v1',GEMINI_PERSONAL_TAB_MIGRATION:'workhub-gemini-personal-tab-v1',localStorage:storage};
- vm.runInNewContext(`${uiSource.slice(start,end)};globalThis.load=loadAiWorkspace;`,ctx);
- const tabs=JSON.parse(JSON.stringify(ctx.load()));
- assert.deepEqual(tabs.map(item=>item.service),providers,'Gemini should be appended while existing chats are preserved');
- assert.equal(tabs[3].url,'https://gemini.google.com/app?hl=es-419');
- assert.equal(storage.getItem('workhub-gemini-personal-tab-v1'),'done');
-
- const navStart=uiSource.indexOf('function loadNavItems()'),navEnd=uiSource.indexOf('function removeTab(');
- const navStore=new Map([['workhub-tab-structure',JSON.stringify([{type:'folder',id:'folder-work',name:'Trabajo',open:true,children:providers.slice(0,3)}])]]);
- const navCtx={AI_APPS:aiApps,TAB_IDS:['gpt-personal','gpt-alterframe','ia-nico','gemini-personal','documents'],localStorage:{getItem:key=>navStore.get(key)||null}};
- vm.runInNewContext(`${uiSource.slice(navStart,navEnd)};globalThis.load=loadNavItems;`,navCtx);
- const nav=JSON.parse(JSON.stringify(navCtx.load()));
- assert.ok(nav.find(item=>item.id==='folder-work').children.includes('gemini-personal'),'Gemini should be inserted in the existing provider folder');
-});
 test('mixed three-panel divider works with a Documents slot',()=>{
  const h=harness();h.layout([A,null,'microinfluencers'],{},true);h.resize();assert.equal(h.rects().length,2);
 });
@@ -203,19 +177,6 @@ test('Translator uses its own profile and retains typed-page state from full vie
  assert.equal(h.view('translator'),translator);assert.equal(translator.webContents.loads.length,1,'switching and splitting must preserve the existing translator document');
  assert.notEqual(h.view(A).options.webPreferences.partition,translator.options.webPreferences.partition);
 });
-test('Translator is inserted once into Trabajo and later user moves are preserved',()=>{
- const start=uiSource.indexOf('function loadNavItems()'),end=uiSource.indexOf('function removeTab(');
- let saved=[{type:'folder',id:'work',name:'Trabajo',open:true,children:['gpt-personal','gemini-personal','microinfluencers']},{type:'tab',id:'documents'}];
- const context={AI_APPS:[{id:'gpt-personal'},{id:'gemini-personal'}],TAB_IDS:['gpt-personal','gemini-personal','microinfluencers','translator','documents'],localStorage:{getItem:()=>JSON.stringify(saved)}};
- vm.runInNewContext(uiSource.slice(start,end)+';globalThis.load=loadNavItems;',context);
- const first=JSON.parse(JSON.stringify(context.load()));
- assert.deepEqual(first[0].children,['gpt-personal','gemini-personal','microinfluencers','translator']);
- saved=first;assert.equal(context.load()[0].children.filter(id=>id==='translator').length,1);
- saved=[{...first[0],children:first[0].children.filter(id=>id!=='translator')},first[1],{type:'tab',id:'translator'}];
- const moved=JSON.parse(JSON.stringify(context.load()));
- assert.ok(!moved[0].children.includes('translator'));assert.equal(moved.filter(item=>item.type==='tab'&&item.id==='translator').length,1);
-});
-
 test('reordering the selected native views does not reload any chat or preview',()=>{
  const h=harness(),M='microinfluencers',targets={[M]:'https://preview.example/retained'};
  h.layout([A,M,C],targets,true);const saved=[A,M,C].map(id=>h.view(id));

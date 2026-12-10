@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { MessageCircle, Send, Mail, FolderOpen, Sparkles, ChevronDown, ExternalLink, PanelsTopLeft, Plus, Search, ArrowLeft, File as FileIcon, Folder, Image, FileText, Table2, Film, RefreshCw, HardDrive, ShieldCheck, LayoutGrid, Sun, Moon, Facebook, Linkedin, CalendarDays, FolderPlus, Pencil, Trash2, Columns2, Copy, Scissors, ClipboardPaste, Smartphone, Languages } from 'lucide-react';
+import { MessageCircle, Send, Mail, FolderOpen, Sparkles, ChevronDown, ExternalLink, PanelsTopLeft, Plus, Search, ArrowLeft, File as FileIcon, Folder, Image, FileText, Table2, Film, RefreshCw, HardDrive, ShieldCheck, LayoutGrid, Sun, Moon, Facebook, Linkedin, CalendarDays, FolderPlus, Pencil, Trash2, Columns2, Copy, Scissors, ClipboardPaste, Languages } from 'lucide-react';
 import './style.css';
 import {version as APP_VERSION} from '../package.json';
 
@@ -15,8 +15,6 @@ const EMAILS = [
 ];
 const AI_APPS = [
   { id: 'gpt-personal', name: 'GPT personal · ', short: 'GPT Personal', sub: 'Cuenta ', icon: Sparkles },
-  { id: 'gpt-alterframe', name: 'GPT Alterframe · ', short: 'GPT AlterFrame', sub: 'Cuenta ', icon: Sparkles },
-  { id: 'ia-nico', name: 'IA Nico', short: 'IA Nico', sub: 'Portal de trabajo', icon: PanelsTopLeft },
   { id: 'gemini-personal', name: 'Gemini Personal · ', short: 'Gemini Personal', sub: 'Cuenta ', icon: Sparkles }
 ];
 const MESSAGING_APPS = [
@@ -24,21 +22,18 @@ const MESSAGING_APPS = [
   { id: 'wa-work', name: 'WhatsApp Laburo', short: 'WhatsApp Laburo', icon: MessageCircle },
   { id: 'telegram', name: 'Telegram', short: 'Telegram', icon: Send }
 ];
-const DEFAULT_MICROINFLUENCERS_URL = '';
-const GMAIL_DEVA_STARTUP_MIGRATION = 'workhub-gmail-deva-startup-v2';
 const TABS = [
   { id: 'gmail', title: 'Gmail', icon: Mail },
   { id: 'calendar', title: 'Calendario', icon: CalendarDays, FolderPlus, Pencil, Trash2 },
   { id: 'linkedin', title: 'LinkedIn', icon: Linkedin },
   { id: 'facebook', title: 'Facebook', icon: Facebook },
   ...AI_APPS.map(app => ({ id: app.id, title: app.short, icon: app.icon })),
-  { id: 'microinfluencers', title: 'Microinfluencers', icon: Smartphone },
-  { id: 'translator', title: 'Translator', icon: Languages },
-  { id: 'documents', title: 'Documentos', icon: FolderOpen }
+  { id: 'translator', title: 'Translator', icon: Languages }
 ];
 
 const TAB_IDS = TABS.map(item => item.id);
 const isAiProvider = id => AI_APPS.some(app => app.id === id);
+const isWorkspaceSection = id => TAB_IDS.includes(id) && !isAiProvider(id);
 function loadNameOverrides(key) {
   try {
     const value = JSON.parse(localStorage.getItem(key) || '{}');
@@ -48,60 +43,36 @@ function loadNameOverrides(key) {
   } catch { return {}; }
 }
 const DEFAULT_AI_WORKSPACE = [
-  { id: 'chat-default-personal', service: 'gpt-personal', name: 'GPT Personal', url: 'https://chatgpt.com/', customName: false },
-  { id: 'chat-default-alterframe', service: 'gpt-alterframe', name: 'GPT Alterframe', url: 'https://chatgpt.com/', customName: false },
-  { id: 'chat-default-nico', service: 'ia-nico', name: 'Guía de Nico', url: 'https://portal-colegas.vercel.app/login', customName: false },
+  ...[1, 2, 3, 4].map(number => ({
+    id: `chat-workspace-personal-${number}`,
+    service: 'gpt-personal',
+    name: `GPT Personal ${number}`,
+    url: 'https://chatgpt.com/',
+    customName: false
+  })),
   { id: 'chat-default-gemini-personal', service: 'gemini-personal', name: 'Gemini Personal', url: 'https://gemini.google.com/app?hl=es-419', customName: false }
 ];
-const AI_PROVIDER_TABS_MIGRATION = 'workhub-ai-provider-tabs-migrated-v1';
-const GEMINI_PERSONAL_TAB_MIGRATION = 'workhub-gemini-personal-tab-v1';
-function loadAiWorkspace() {
+const WORKSPACE_MIGRATION = 'workhub-social-workspace-v1';
+function readWorkspaceArray(key) {
   try {
-    const saved = JSON.parse(localStorage.getItem('workhub-ai-chat-tabs') || 'null');
-    const valid = Array.isArray(saved) ? saved.filter(item => AI_APPS.some(app => app.id === item?.service) && typeof item.id === 'string') : [];
-    if (valid.length) {
-      const current = valid.map(item => ({ ...item, name: String(item.name || 'Chat IA'), url: String(item.url || ''), customName: Boolean(item.customName) }));
-      if (!localStorage.getItem(AI_PROVIDER_TABS_MIGRATION)) {
-        for (const providerTab of DEFAULT_AI_WORKSPACE) {
-          if (!current.some(item => item.service === providerTab.service)) current.push(providerTab);
-        }
-        localStorage.setItem(AI_PROVIDER_TABS_MIGRATION, 'done');
-      }
-      if (!localStorage.getItem(GEMINI_PERSONAL_TAB_MIGRATION)) {
-        if (!current.some(item => item.service === 'gemini-personal')) current.push(DEFAULT_AI_WORKSPACE.find(item => item.service === 'gemini-personal'));
-        localStorage.setItem(GEMINI_PERSONAL_TAB_MIGRATION, 'done');
-      }
-      return current;
-    }
-  } catch {}
-  try { localStorage.setItem(AI_PROVIDER_TABS_MIGRATION, 'done'); } catch {}
-  return DEFAULT_AI_WORKSPACE;
+    const value = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(value) ? value : [];
+  } catch { return []; }
 }
-function normalizeAiSplitPanes(value, aiTabs) {
-  const source = Array.isArray(value) && value.length === 2 ? value : DEFAULT_SPLIT_PANES;
-  return source.map((pane, index) => {
-    const section = pane?.section === 'ai' || TAB_IDS.includes(pane?.section) ? pane.section : DEFAULT_SPLIT_PANES[index].section;
-    if (section !== 'ai') {
-      const choices = SPLIT_SUBOPTIONS[section] || [];
-      const sub = choices.some(option => option.id === pane?.sub) ? pane.sub : choices[0]?.id || '';
-      return { section, sub };
-    }
-    const current = aiTabs.find(item => item.id === pane?.sub) || aiTabs.find(item => item.service === pane?.sub) || aiTabs[0];
-    return { section: 'ai', sub: current?.id || DEFAULT_AI_WORKSPACE[0].id };
-  });
+function loadAiWorkspace() {
+  const saved = readWorkspaceArray('workhub-ai-chat-tabs')
+    .filter(item => isAiProvider(item?.service) && typeof item.id === 'string')
+    .map(item => ({ ...item, name: String(item.name || 'Chat IA'), url: String(item.url || ''), customName: Boolean(item.customName) }));
+  return [...saved, ...DEFAULT_AI_WORKSPACE.filter(tab => !saved.some(item => item.service === tab.service))];
 }
 function aiViewId(item) { return `ai-chat-${item.id}::${item.service}`; }
-const DEFAULT_FOLDER_TABS = ['gmail', 'calendar', 'linkedin', 'facebook'];
 function makeDefaultNav() {
-  const order = (() => { try { const old = JSON.parse(localStorage.getItem('workhub-tab-order') || 'null'); return Array.isArray(old) ? [...old.filter((id, i) => TAB_IDS.includes(id) && old.indexOf(id) === i), ...TAB_IDS.filter(id => !old.includes(id))] : TAB_IDS; } catch { return TAB_IDS; } })();
-  const folder = { type: 'folder', id: 'folder-social', name: 'Redes y agenda', open: false, children: order.filter(id => DEFAULT_FOLDER_TABS.includes(id)) };
-  let inserted = false;
-  const items = [];
-  for (const id of order) {
-    if (DEFAULT_FOLDER_TABS.includes(id)) { if (!inserted) { items.push(folder); inserted = true; } }
-    else items.push({ type: 'tab', id });
-  }
-  return items;
+  return [
+    { type: 'tab', id: 'gmail' },
+    { type: 'tab', id: 'calendar' },
+    { type: 'folder', id: 'folder-social', name: 'Redes', open: false, children: ['linkedin', 'facebook'] },
+    { type: 'folder', id: 'folder-work', name: 'Trabajo', open: false, children: ['gpt-personal', 'gemini-personal', 'translator'] }
+  ];
 }
 function loadNavItems() {
   let saved;
@@ -120,18 +91,44 @@ function loadNavItems() {
       result.push({ type: 'folder', id: item.id, name: item.name, open: Boolean(item.open), children });
     }
   }
-  // Put Gemini alongside the provider tabs in the user's existing Trabajo/IA
-  // folder. If no provider folder exists, leave the normal top-level fallback.
-  if (!seen.has('gemini-personal')) {
-    const providerFolder = result.find(item => item.type === 'folder' && item.children.some(id => ['gpt-personal', 'gpt-alterframe', 'ia-nico'].includes(id)));
-    if (providerFolder) { providerFolder.children.push('gemini-personal'); seen.add('gemini-personal'); }
-  }
-  if (TAB_IDS.includes('translator') && !seen.has('translator')) {
-    const workFolder = result.find(item => item.type === 'folder' && item.children.includes('gpt-personal')) || result.find(item => item.type === 'folder' && item.children.some(id => AI_APPS.some(app => app.id === id)));
-    if (workFolder) { workFolder.children.push('translator'); seen.add('translator'); }
-  }
   TAB_IDS.filter(id => !seen.has(id)).forEach(id => result.push({ type: 'tab', id }));
   return result;
+}
+function migrateWorkspace() {
+  if (localStorage.getItem(WORKSPACE_MIGRATION)) return;
+
+  const previousChats = loadAiWorkspace();
+  const geminiChats = previousChats.filter(tab => tab.service === 'gemini-personal');
+  const personalChats = DEFAULT_AI_WORKSPACE.filter(tab => tab.service === 'gpt-personal');
+  const personalIds = new Set([...previousChats, ...personalChats].filter(tab => tab.service === 'gpt-personal').map(tab => tab.id));
+  const firstPersonalId = personalChats[0].id;
+  const mapChatId = id => geminiChats.some(chat => chat.id === id) ? id : personalIds.has(id) ? firstPersonalId : null;
+  const panels = readWorkspaceArray('workhub-global-panels').flatMap(panel => {
+    if (panel?.section === 'ai') {
+      const sub = mapChatId(panel.sub);
+      return sub ? [{ section: 'ai', sub }] : [];
+    }
+    return isWorkspaceSection(panel?.section) ? [panel] : [];
+  });
+  const navItems = makeDefaultNav();
+  const chats = [...personalChats, ...geminiChats];
+  const activeId = mapChatId(localStorage.getItem('workhub-ai-active-tab')) || firstPersonalId;
+  const visibleIds = [...new Set(readWorkspaceArray('workhub-ai-visible-tabs').map(mapChatId).filter(Boolean))];
+  let geminiViews = [];
+  try {
+    const previousViews = JSON.parse(localStorage.getItem('workhub-ai-provider-views'));
+    if (Array.isArray(previousViews?.['gemini-personal'])) {
+      geminiViews = previousViews['gemini-personal'].filter(id => geminiChats.some(chat => chat.id === id));
+    }
+  } catch {}
+
+  localStorage.setItem('workhub-tab-structure', JSON.stringify(navItems));
+  localStorage.setItem('workhub-ai-active-tab', activeId);
+  localStorage.setItem('workhub-ai-visible-tabs', JSON.stringify(visibleIds));
+  localStorage.setItem('workhub-ai-provider-views', JSON.stringify({ 'gemini-personal': geminiViews }));
+  localStorage.setItem('workhub-global-panels', JSON.stringify(normalizeWorkspacePanels(panels, navItems, chats)));
+  localStorage.setItem('workhub-ai-chat-tabs', JSON.stringify(chats));
+  localStorage.setItem(WORKSPACE_MIGRATION, 'done');
 }
 function removeTab(items, tabId) {
   return items.map(item => item.type === 'folder' ? { ...item, children: item.children.filter(id => id !== tabId) } : item).filter(item => item.type !== 'tab' || item.id !== tabId);
@@ -247,21 +244,22 @@ function PersonalUsageStrip() {
 
 function App() {
   useEffect(()=>{window.workhub?.desktopReady?.();},[]);
-  const [tab, setTab] = useState(() => {
-    // After the one-time Gmail setup patch, open only the fifth account so it
-    // can be signed in without changing any of the other account profiles.
-    try {
-      if (!localStorage.getItem(GMAIL_DEVA_STARTUP_MIGRATION)) {
-        localStorage.setItem('workhub-selected-mail-accounts', JSON.stringify(['gmail-deva']));
-        localStorage.setItem('workhub-global-panels', JSON.stringify([{ section: 'gmail' }]));
-        localStorage.setItem(GMAIL_DEVA_STARTUP_MIGRATION, 'done');
-        return 'gmail';
-      }
-    } catch {}
-    try { const saved = JSON.parse(localStorage.getItem('workhub-global-panels') || 'null'); const panel = Array.isArray(saved) && saved.length ? saved.at(-1) : null; const section = panel?.section; if (section === 'ai') { const chats = JSON.parse(localStorage.getItem('workhub-ai-chat-tabs') || '[]'); return chats.find(item => item.id === panel.sub)?.service || 'gpt-personal'; } if (TAB_IDS.includes(section) || section === 'documents') return section; } catch {}
-    return 'gpt-personal';
+  const [aiTabs, setAiTabs] = useState(() => {
+    migrateWorkspace();
+    return loadAiWorkspace();
   });
-  const [aiTabs, setAiTabs] = useState(loadAiWorkspace);
+  const [visibleAiTabIds, setVisibleAiTabIds] = useState(() => readWorkspaceArray('workhub-ai-visible-tabs'));
+  const [globalPanelState, setGlobalPanelState] = useState(() => {
+    const panels = readWorkspaceArray('workhub-global-panels').filter(panel => panel?.section === 'ai'
+      ? aiTabs.some(chat => chat.id === panel.sub)
+      : isWorkspaceSection(panel?.section));
+    const legacyIds = visibleAiTabIds.filter(id => aiTabs.some(chat => chat.id === id));
+    return panels.length === 1 && panels[0].section === 'ai' && legacyIds.length > 1 ? legacyIds.map(sub => ({section:'ai',sub})) : panels;
+  });
+  const [tab, setTab] = useState(() => {
+    const current = globalPanelState.at(-1);
+    return current?.section === 'ai' ? aiTabs.find(chat => chat.id === current.sub).service : current?.section || 'gmail';
+  });
   const providerViewMemory = useRef(null);
   if (providerViewMemory.current === null) {
     try {
@@ -270,23 +268,12 @@ function App() {
     } catch { providerViewMemory.current = {}; }
   }
   const [activeAiTabId, setActiveAiTabId] = useState(() => localStorage.getItem('workhub-ai-active-tab') || DEFAULT_AI_WORKSPACE[0].id);
-  const [visibleAiTabIds, setVisibleAiTabIds] = useState(() => {
-    try { const saved = JSON.parse(localStorage.getItem('workhub-ai-visible-tabs') || 'null'); return Array.isArray(saved) ? saved : [DEFAULT_AI_WORKSPACE[0].id]; } catch { return [DEFAULT_AI_WORKSPACE[0].id]; }
-  });
   const [aiChatDialog, setAiChatDialog] = useState(null);
   const [aiDialogError, setAiDialogError] = useState('');
   const [draggedAiTabId, setDraggedAiTabId] = useState(null);
   const [aiDropTarget, setAiDropTarget] = useState(null);
   const [aiGridRatios, setAiGridRatios] = useState(() => {
     try { const saved = JSON.parse(localStorage.getItem('workhub-ai-grid-ratios') || 'null'); return { x: Math.max(25,Math.min(75,Number(saved?.x)||50)), x2: Math.max(43,Math.min(82,Number(saved?.x2)||66.67)), y: Math.max(25,Math.min(75,Number(saved?.y)||50)) }; } catch { return { x:50, x2:66.67, y:50 }; }
-  });
-  const [globalPanelState, setGlobalPanelState] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('workhub-global-panels') || 'null');
-      const panels = Array.isArray(saved) ? saved.filter(panel => panel?.section !== 'messaging') : [];
-      const legacyIds = visibleAiTabIds.filter(id => aiTabs.some(chat => chat.id === id));
-      return panels.length <= 1 && panels.every(panel => panel.section === 'ai') && isAiProvider(tab) && legacyIds.length > panels.length ? legacyIds.map(sub => ({section:'ai',sub})) : panels;
-    } catch { return []; }
   });
   const [panelReplacement, setPanelReplacement] = useState(null);
   const [navItems, setNavItems] = useState(loadNavItems);
@@ -307,8 +294,6 @@ function App() {
     const saved = localStorage.getItem('workhub-active-messaging-app');
     return MESSAGING_APPS.some(app => app.id === saved) ? saved : 'wa-personal';
   });
-  const [microUrl, setMicroUrl] = useState(() => localStorage.getItem('workhub-microinfluencers-url') || DEFAULT_MICROINFLUENCERS_URL);
-  const [microUrlDraft, setMicroUrlDraft] = useState(() => localStorage.getItem('workhub-microinfluencers-url') || DEFAULT_MICROINFLUENCERS_URL);
   const [selectedMailIds, setSelectedMailIds] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('workhub-selected-mail-accounts') || 'null');
@@ -361,9 +346,7 @@ function App() {
     const ids = globalPanels.length ? globalPanels.filter(panel => panel.section === 'ai').map(panel => panel.sub) : visibleAiTabIds;
     return orderWorkspacePanels(ids.map(sub => ({section:'ai',sub})),navItems,aiTabs).slice(0,workspacePanelLimit(globalPanels.length ? globalPanels : ids.map(sub => ({section:'ai',sub})),aiTabs)).map(panel => aiTabs.find(chat => chat.id === panel.sub)).filter(Boolean);
   },[globalPanels,visibleAiTabIds,navItems,aiTabs]);
-  const aiViewTargets = useMemo(() => Object.fromEntries(aiTabs.map(item => [aiViewId(item), item.url || ''])), [aiTabs]);
-  const viewTargets = useMemo(() => ({ ...aiViewTargets, microinfluencers: microUrl, ...Object.fromEntries(globalPanels.flatMap((panel, index) => panel.section === 'microinfluencers' ? [[`global-${index}::microinfluencers`, microUrl]] : [])) }), [aiViewTargets, microUrl, globalPanels]);
-  useEffect(() => { localStorage.setItem('workhub-microinfluencers-url', microUrl); }, [microUrl]);
+  const viewTargets = useMemo(() => Object.fromEntries(aiTabs.map(item => [aiViewId(item), item.url || ''])), [aiTabs]);
   useEffect(() => { localStorage.setItem('workhub-ai-chat-tabs', JSON.stringify(aiTabs)); }, [aiTabs]);
   useEffect(() => { localStorage.setItem('workhub-ai-active-tab', activeAiTab.id); }, [activeAiTab.id]);
   useEffect(() => { localStorage.setItem('workhub-ai-visible-tabs', JSON.stringify(selectedAiTabs.map(item => item.id))); }, [selectedAiTabs]);
@@ -387,7 +370,6 @@ function App() {
     if (panel.section === 'gmail') return selectedMailIds[0] || 'gmail-laacade';
     if (panel.section === 'calendar') return `calendar-${calendarAccount.replace('gmail-', '')}`;
     if (panel.section === 'facebook' || panel.section === 'linkedin') return panel.section;
-    if (panel.section === 'microinfluencers') return 'microinfluencers';
     if (panel.section === 'ai') { const item = aiTabs.find(candidate => candidate.id === panel.sub) || activeAiTab; return aiViewId(item); }
     return null;
   }
@@ -400,7 +382,7 @@ function App() {
     if (tab === 'messaging') return MESSAGING_APPS.map(app => app.id).filter(id => visibleMessageIds.includes(id));
     if (tab === 'gmail') return selectedMailIds;
     if (isAiProvider(tab)) return selectedAiTabs.length ? selectedAiTabs.map(aiViewId) : [aiViewId(providerActiveAiTab)];
-    if (tab === 'facebook' || tab === 'linkedin' || tab === 'microinfluencers' || tab === 'translator') return [tab];
+    if (tab === 'facebook' || tab === 'linkedin' || tab === 'translator') return [tab];
     if (tab === 'calendar') return [calendarAccount.replace('gmail-', 'calendar-')];
     return [];
   }, [tab, visibleMessageIds, selectedMailIds, selectedAiTabs, providerActiveAiTab, calendarAccount]);
@@ -623,7 +605,7 @@ function App() {
     const split = raw.indexOf(':');
     const sourceType = split > 0 ? raw.slice(0, split) : draggedItem?.type;
     const sourceId = split > 0 ? raw.slice(split + 1) : draggedItem?.id;
-    if (!sourceType || !sourceId || (sourceType === targetType && sourceId === targetId)) return;
+    if (!sourceType || !sourceId || (sourceType === 'tab' && !TAB_IDS.includes(sourceId)) || (sourceType === targetType && sourceId === targetId)) return;
     let next = structuredClone(navItems);
     if (sourceType === 'tab' && targetType === 'folder') {
       next = removeTab(next, sourceId);
@@ -765,23 +747,6 @@ function App() {
       if (targets.length) commitWorkspacePanels(targets.map(item => ({section:'ai',sub:item.id})));
     } else setGlobalPanels([{ section: id }]);
     setTab(id); setViewError(null); setLayoutKey(n => n + 1);
-    if (id === 'microinfluencers') setTimeout(() => window.workhub?.reloadView('microinfluencers'), 120);
-  }
-  function applyMicroUrl() {
-    const candidate = microUrlDraft.trim();
-    if (candidate) {
-      try {
-        const parsed = new URL(candidate);
-        if (!(parsed.protocol === 'https:' || (parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname)))) throw new Error();
-      } catch { window.alert('Pegá un enlace válido que empiece con https://. Para una prueba local, se admite http://localhost.'); return; }
-    }
-    setMicroUrl(candidate);
-    setLayoutKey(value => value + 1);
-    if (candidate === microUrl) {
-      const index = globalPanels.findIndex(panel => panel.section === 'microinfluencers');
-      const viewId = 'microinfluencers';
-      setTimeout(() => window.workhub?.reloadView(viewId), 160);
-    }
   }
   function workspacePanelTitle(panel) {
     return panel.section === 'ai' ? (aiTabs.find(chat => chat.id === panel.sub)?.name || 'Chat IA') : panel.section === 'documents' ? `${tabName('documents')} · ${(panel.slot ?? 0)+1}` : tabName(panel.section);
@@ -939,12 +904,13 @@ function App() {
     const app = AI_APPS.find(item => item.id === aiChatDialog.service) || AI_APPS[0];
     if (aiTabs.filter(item => item.service === app.id).length >= 8) { setAiDialogError('Esta IA ya tiene ocho subpestañas abiertas. Cerrá una para agregar otra.'); return; }
     const inputUrl = aiChatDialog.url.trim();
-    const url = inputUrl || (app.id === 'ia-nico' ? 'https://portal-colegas.vercel.app/login' : app.id === 'gemini-personal' ? 'https://gemini.google.com/app?hl=es-419' : 'https://chatgpt.com/');
+    const gemini = app.id === 'gemini-personal';
+    const host = gemini ? 'gemini.google.com' : 'chatgpt.com';
+    const url = inputUrl || (gemini ? 'https://gemini.google.com/app?hl=es-419' : 'https://chatgpt.com/');
     try {
       const parsed = new URL(url);
-      const allowedHost = app.id === 'ia-nico' ? parsed.hostname === 'portal-colegas.vercel.app' : app.id === 'gemini-personal' ? parsed.hostname === 'gemini.google.com' : parsed.hostname === 'chatgpt.com';
-      if (parsed.protocol !== 'https:' || !allowedHost) throw new Error();
-    } catch { setAiDialogError(app.id === 'ia-nico' ? 'Usá un enlace HTTPS de portal-colegas.vercel.app.' : app.id === 'gemini-personal' ? 'Usá un enlace HTTPS de gemini.google.com.' : 'Usá un enlace HTTPS de chatgpt.com.'); return; }
+      if (parsed.protocol !== 'https:' || parsed.hostname !== host) throw new Error();
+    } catch { setAiDialogError(`Usá un enlace HTTPS de ${host}.`); return; }
     const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2,7)}`;
     const name = aiChatDialog.name.trim() || `${app.short} ${aiTabs.filter(item => item.service === app.id).length + 1}`;
     const item = { id, service: app.id, name, url, customName: true };
@@ -1222,7 +1188,7 @@ function App() {
     {aiChatDialog && createPortal(<div className="folder-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setAiChatDialog(null); }}><form className="folder-dialog ai-chat-dialog" onSubmit={createAiChat}>
       <label>Agregar subpestaña de IA</label>
       <span className="ai-dialog-caption">Se agregará dentro de {AI_APPS.find(app => app.id === aiChatDialog.service)?.short}. Cada subpestaña conserva su propio chat y navegación. Máximo ocho por IA.</span>
-      <input autoFocus maxLength={50} value={aiChatDialog.name} onChange={event => setAiChatDialog(current => ({ ...current, name: event.target.value }))} placeholder="Nombre, por ejemplo: Microinfluencers" aria-label="Nombre de la subpestaña" />
+      <input autoFocus maxLength={50} value={aiChatDialog.name} onChange={event => setAiChatDialog(current => ({ ...current, name: event.target.value }))} placeholder="Nombre de la subpestaña" aria-label="Nombre de la subpestaña" />
       <input value={aiChatDialog.url} onChange={event => setAiChatDialog(current => ({ ...current, url: event.target.value }))} placeholder="Enlace de un chat/proyecto existente (opcional)" aria-label="Enlace de chat existente" />
       <span className="ai-dialog-caption">Sin enlace abre una vista nueva. Para un proyecto, podés abrirlo desde la barra lateral de la IA y Workhub conservará la última dirección usada.</span>
       {aiDialogError && <span className="ai-dialog-error" role="alert">{aiDialogError}</span>}
@@ -1238,7 +1204,7 @@ function App() {
       <button role="menuitem" disabled={!documentMenu.items.length || documentMenu.items.some(item=>item.path.startsWith('zip://'))} onClick={()=>{deleteDocumentSelection(documentMenu.items);setDocumentMenu(null);}}>Eliminar <span>Supr · Papelera</span></button>
     </div></div>,document.body)}
     {mixedGlobalPanels ? <>
-      <section className={`global-layout-bar ${showPersonalUsage ? 'global-layout-with-usage' : ''}`}><span>{globalPanels.length} paneles seleccionados</span>{globalPanels.map((panel, panelIndex) => panel.section === 'ai' && <label key={`ai-choice-${panelIndex}`}>Chat IA {globalPanels.filter(item => item.section === 'ai').length > 1 ? globalPanels.filter(item => item.section === 'ai').findIndex(item => item === panel) + 1 : ''}<select value={panel.sub || activeAiTab.id} onChange={event => { const id = event.target.value; const chat = aiTabs.find(item => item.id === id); setGlobalPanels(current => current.map((item, index) => index === panelIndex ? { ...item, sub: id } : item)); setActiveAiTabId(id); if (chat) setTab(chat.service); }} aria-label={`Chat de IA en el panel ${panelIndex + 1}`}>{aiTabs.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>)}{globalPanels.some(panel => panel.section === 'ai') && <label className="add-ai-panel">Agregar chat IA<select value={activeAiTab.id} onChange={event => { setActiveAiTabId(event.target.value); const chat = aiTabs.find(item => item.id === event.target.value); if (chat) setTab(chat.service); }} aria-label="Elegir chat de IA para agregar">{aiTabs.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" disabled={globalPanels.some(panel => panel.section === 'ai' && panel.sub === activeAiTab.id)} onClick={() => toggleAiChatVisible(activeAiTab.id)} aria-label="Agregar chat de IA seleccionado" title="Agregar este chat como otro panel"><Plus size={14}/></button></label>}{globalPanels.some(panel => panel.section === 'microinfluencers') && <div className="micro-url-controls"><input aria-label="Enlace de vista previa de Microinfluencers" value={microUrlDraft} onChange={event => setMicroUrlDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); applyMicroUrl(); } }} placeholder="Pegá el enlace de vista previa"/><button type="button" onClick={applyMicroUrl} title="Guardar enlace y recargar la vista"><RefreshCw size={13}/></button><small>390 × 844</small></div>}{showPersonalUsage ? <PersonalUsageStrip/> : <span>Marcá o desmarcá pestañas para cambiar la vista · arrastrá los divisores para ajustar</span>}</section>
+      <section className={`global-layout-bar ${showPersonalUsage ? 'global-layout-with-usage' : ''}`}><span>{globalPanels.length} paneles seleccionados</span>{globalPanels.map((panel, panelIndex) => panel.section === 'ai' && <label key={`ai-choice-${panelIndex}`}>Chat IA {globalPanels.filter(item => item.section === 'ai').length > 1 ? globalPanels.filter(item => item.section === 'ai').findIndex(item => item === panel) + 1 : ''}<select value={panel.sub || activeAiTab.id} onChange={event => { const id = event.target.value; const chat = aiTabs.find(item => item.id === id); setGlobalPanels(current => current.map((item, index) => index === panelIndex ? { ...item, sub: id } : item)); setActiveAiTabId(id); if (chat) setTab(chat.service); }} aria-label={`Chat de IA en el panel ${panelIndex + 1}`}>{aiTabs.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>)}{globalPanels.some(panel => panel.section === 'ai') && <label className="add-ai-panel">Agregar chat IA<select value={activeAiTab.id} onChange={event => { setActiveAiTabId(event.target.value); const chat = aiTabs.find(item => item.id === event.target.value); if (chat) setTab(chat.service); }} aria-label="Elegir chat de IA para agregar">{aiTabs.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" disabled={globalPanels.some(panel => panel.section === 'ai' && panel.sub === activeAiTab.id)} onClick={() => toggleAiChatVisible(activeAiTab.id)} aria-label="Agregar chat de IA seleccionado" title="Agregar este chat como otro panel"><Plus size={14}/></button></label>}{showPersonalUsage ? <PersonalUsageStrip/> : <span>Marcá o desmarcá pestañas para cambiar la vista · arrastrá los divisores para ajustar</span>}</section>
       <main className={`split-stage split-stage-${globalPanels.length}`} style={{ gridTemplateColumns: globalPanels.length === 3 ? `minmax(0, ${aiGridRatios.x}fr) minmax(0, ${aiGridRatios.x2-aiGridRatios.x}fr) minmax(0, ${100-aiGridRatios.x2}fr)` : globalPanels.length >= 2 ? `minmax(0, ${aiGridRatios.x}fr) minmax(0, ${100-aiGridRatios.x}fr)` : 'minmax(0,1fr)', gridTemplateRows:'minmax(0,1fr)' }}>
         {globalPanels.map((pane, index) => {
           const title = pane.section === 'ai' ? (aiTabs.find(item => item.id === pane.sub)?.name || tabName('ai')) : pane.section === 'documents' ? `${tabName('documents')} · ${index + 1}` : tabName(pane.section);
@@ -1319,8 +1285,7 @@ function App() {
       <span className="bar-hint">Para ver reuniones juntas, activá los calendarios vinculados en el menú de Google Calendar.</span>
     </section>}
 
-    {tab === 'microinfluencers' && <section className="overlay-bar micro-preview-bar"><Smartphone size={15}/><span>Vista móvil</span><div className="micro-url-controls"><input aria-label="Enlace de vista previa de Microinfluencers" value={microUrlDraft} onChange={event => setMicroUrlDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); applyMicroUrl(); } }} placeholder="Pegá el enlace de vista previa"/><button type="button" onClick={applyMicroUrl} title="Guardar enlace y recargar"><RefreshCw size={14}/></button><small>390 × 844</small></div></section>}
-    {tab === 'documents' ? renderDocumentsPane() : <main className={`remote-stage stage-${tab} ${tab === 'microinfluencers' ? 'micro-preview-stage' : ''}`}>
+    {tab === 'documents' ? renderDocumentsPane() : <main className={`remote-stage stage-${tab}`}>
       {!inDesktop && <div className="preview-notice"><div className="notice-icon"><CurrentIcon size={20}/></div><div><strong>La vista de servicios aparece en la app de escritorio</strong><p>Esta pantalla es una previsualización. Iniciá la app para conectar WhatsApp, Telegram, Gmail y tus cuentas de IA.</p></div><span className="preview-pill">VISTA PREVIA</span></div>}
       {tab === 'gmail' && <div className="mosaic-label">VISTA CONJUNTA <span>· {selectedMailIds.length} {selectedMailIds.length === 1 ? 'cuenta' : 'cuentas'}</span></div>}
       {tab === 'messaging' && <div className="messaging-mosaic-label">{viewIds.map(id=>{const app=MESSAGING_APPS.find(a=>a.id===id);const Icon=app.icon;return <div className="ai-panel-label" key={id}><Icon size={14}/><span>{app.short}</span></div>})}</div>}
