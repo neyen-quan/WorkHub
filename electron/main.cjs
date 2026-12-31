@@ -1241,12 +1241,12 @@ function layoutViews(ids, bounds, splitIds = null, splitRatio = 50, aiLayoutIds 
   finishRemoteLayout(previousViews);
 }
 function showWindow() {
-  // Start on the display placed furthest left in Windows' display layout.
+  // Start on the display placed furthest right in Windows' display layout.
   // Position before maximizing so the window manager maximizes on that display.
-  const leftDisplay = screen.getAllDisplays().reduce((left, display) =>
-    display.bounds.x < left.bounds.x ? display : left
+  const rightDisplay = screen.getAllDisplays().reduce((right, display) =>
+    display.bounds.x > right.bounds.x ? display : right
   );
-  const area = leftDisplay.workArea;
+  const area = rightDisplay.workArea;
   win = new BrowserWindow({
     x: area.x, y: area.y, width: area.width, height: area.height,
     minWidth: 1040, minHeight: 700,
